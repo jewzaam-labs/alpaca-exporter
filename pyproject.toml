@@ -22,11 +22,11 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
 ]
 dependencies = [
-    "argparse",
     "pyyaml",
     "cachetools",
     "requests",
     "prometheus-client",
+    "metrics-utility @ git+https://github.com/jewzaam/metrics-utility.git@v0.1.1",
 ]
 
 [project.optional-dependencies]

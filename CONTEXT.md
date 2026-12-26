@@ -281,14 +281,14 @@ Errors other than 1024 (temporary failures, sensor read errors, etc.):
 
 ### Source Code
 
-**`src/alpaca-exporter.py`** (449 lines)
+**`src/alpaca-exporter.py`**
 - Main application entry point
 - CLI argument parsing and validation
 - Discovery and device polling loops
 - State management and metric collection
 - Special handling for Switch devices (id parameter required)
 
-**`src/utility.py`** (referenced but not shown)
+**`metrics_utility`** (external package, see `requirements.txt`; not in this repo)
 - Prometheus metric registration and manipulation
 - `metrics(port)` - Start HTTP server
 - `set(metric_name, value, labels)` - Set gauge value
@@ -318,10 +318,6 @@ Errors other than 1024 (temporary failures, sensor read errors, etc.):
 - Authoritative business and functional requirements
 - What the system must do (not how)
 - Cross-referenced with code and test plans
-
-**`docs/design.md`**
-- Work-in-progress design documentation
-- Diagrams and implementation details removed from requirements
 
 **`docs/unit-test-plan-general.md`**
 - Tests for behavior common to both operating modes
