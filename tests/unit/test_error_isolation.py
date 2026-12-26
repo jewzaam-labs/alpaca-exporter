@@ -87,7 +87,9 @@ def test_main_one_failing_device_keeps_other_devices_metrics():
             return [camera]
         return [telescope]
 
-    cleanup = _run_main(process_device, ["--camera", "0", "--telescope", "0"])
+    with patch("metrics_utility.inc") as inc:
+        cleanup = _run_main(process_device, ["--camera", "0", "--telescope", "0"])
+    inc.assert_called_once_with("alpaca_error_total", {"device_type": "camera", "device_number": 0, "attribute": "process_device"})
     # second cycle: camera raised, but its previous metric is carried over and telescope still reported
     previous, current = cleanup.call_args_list[1].args
     assert camera in current
