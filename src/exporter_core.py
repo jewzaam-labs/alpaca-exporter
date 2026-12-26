@@ -154,7 +154,7 @@ def collect_device_metrics(labels, configurations, device_type, metric_prefix, a
         try:
             metrics_utility.set(metric_name, metric_value, labels)
             metrics_collected.append([metric_name, copy.deepcopy(labels)])
-        except:
+        except Exception:
             pass
 
     return metrics_collected
@@ -191,7 +191,10 @@ def process_device(
         list: List of [metric_name, labels] tuples collected for this device
     """
     metrics_current = []
-    c = configurations[device_type]
+    c = configurations.get(device_type)
+    if c is None:
+        print(f"ERROR: No configuration for device type '{device_type}' (expected config/{device_type}.yaml)")
+        return metrics_current
 
     if "metrics" not in c:
         # no metrics, no point processing anything
@@ -271,6 +274,9 @@ def process_device(
     # SWITCH is a special device with an "id" query param
     if device_type == "switch":
         ids = get_value_cached_fn(alpaca_base_url, device_type, device_number, "maxswitch")
+        if not isinstance(ids, int):
+            print(f"WARNING: {device_type}/{device_number} switch count unavailable, skipping switch metrics")
+            ids = 0
         for id in range(ids):
             # Create a copy of labels for each switch ID
             switch_labels = labels.copy()
