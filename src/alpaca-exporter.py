@@ -265,6 +265,7 @@ def main():
                         # isolate the failure: keep this device's previous metrics so cleanup does not wipe them
                         print(f"EXCEPTION: {device_type}/{device_number}: {e}")
                         traceback.print_exc()
+                        metrics_utility.inc("alpaca_error_total", {"device_type": device_type, "device_number": device_number, "attribute": "process_device"})
                         device_metrics = [m for m in metrics_previous if m[1].get("device_type") == device_type and m[1].get("device_number") == device_number]
                     metrics_current.extend(device_metrics)
 
