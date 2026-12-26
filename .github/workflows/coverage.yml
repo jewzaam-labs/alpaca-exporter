@@ -5,6 +5,10 @@ on:
   pull_request:
   push:
     branches: [ main ]
+  merge_group:
+
+permissions:
+  contents: read
 
 jobs:
   coverage:

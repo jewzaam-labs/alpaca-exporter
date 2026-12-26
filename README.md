@@ -23,6 +23,8 @@ Export metrics from ASCOM devices via Alpaca in a form that Prometheus can scrap
 pip3 install -r requirements.txt
 ```
 
+Run the exporter from the repository root: the `config/` directory is read relative to the current working directory.
+
 ## Usage
 
 Run the exporter with the port to expose metrics on, the base alpaca URL, and either manually specify device IDs or use auto-discovery.
