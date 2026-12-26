@@ -1,7 +1,9 @@
 import argparse
 import json
 import os
+import sys
 import time
+import traceback
 
 import metrics_utility
 import requests
@@ -34,12 +36,17 @@ def debug(message):
 
 
 def loadConfigurations(path):
+    loaded = 0
     for _, _, filenames in os.walk(path):
         for filename in filenames:
             with open(os.path.join(path, filename)) as file:
                 c = yaml.load(file, Loader=yaml.FullLoader)
                 t = filename.split(".")[0]
                 configurations[t] = c
+                loaded += 1
+    if loaded == 0:
+        # path is relative to the working directory, so a wrong cwd silently yields no devices
+        print(f"WARNING: No configuration files found in '{path}' (relative to the current directory)")
 
 
 @cached(cache=TTLCache(maxsize=1024, ttl=60))
@@ -103,6 +110,15 @@ def discoverDevices(alpaca_base_url, verbose=True):
     return discovered
 
 
+def parseJsonObject(text):
+    """Return the JSON object in text, or None if it is empty, invalid or not an object."""
+    try:
+        data = json.loads(text) if text else None
+    except ValueError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
 def getValue(alpaca_base_url, device_type, device_number, attribute, querystr="", record_metrics=True):
     debug(f"getValue(_, {device_type}, {device_number}, {attribute}, {querystr})")
 
@@ -130,23 +146,24 @@ def getValue(alpaca_base_url, device_type, device_number, attribute, querystr=""
             metrics_utility.inc("alpaca_error_total", labels)
         return None
 
-    if response.status_code != 200 or response.text is None or response.text == "":
+    data = parseJsonObject(response.text) if response.status_code == 200 else None
+    if data is None:
+        # non-200, empty, or not a JSON object
         if record_metrics:
             metrics_utility.inc("alpaca_error_total", labels)
         return None
-    data = json.loads(response.text)
-    if "ErrorNumber" in data and data["ErrorNumber"] > 0:
-        errNo = data["ErrorNumber"]
-        if errNo == 1024:
-            # indicates something is not implemented.  return None, do nothing.
-            # NOTE do not log any warning, it will just spam output as we don't disable / remove the attribute.
-            if device_type not in skip_device_attribute:
-                skip_device_attribute[device_type] = {}
-            if str(device_number) not in skip_device_attribute[device_type]:
-                skip_device_attribute[device_type][str(device_number)] = []
-            # add this attribute to be skipped
-            skip_device_attribute[device_type][str(device_number)].append(attribute)
-            return None
+    errNo = data.get("ErrorNumber", 0)
+    if errNo == 1024:
+        # indicates something is not implemented.  return None, do nothing.
+        # NOTE do not log any warning, it will just spam output as we don't disable / remove the attribute.
+        if device_type not in skip_device_attribute:
+            skip_device_attribute[device_type] = {}
+        if str(device_number) not in skip_device_attribute[device_type]:
+            skip_device_attribute[device_type][str(device_number)] = []
+        # add this attribute to be skipped
+        skip_device_attribute[device_type][str(device_number)].append(attribute)
+        return None
+    if errNo > 0 or "Value" not in data:
         if record_metrics:
             metrics_utility.inc("alpaca_error_total", labels)
         return None
@@ -183,7 +200,7 @@ def main():
         use_discovery = exporter_core.is_discover_mode(args)
     except ValueError as e:
         print(f"ERROR: {e}")
-        exit(1)
+        sys.exit(1)
 
     # Load device configurations
     loadConfigurations("config/")
@@ -195,6 +212,7 @@ def main():
     all_known_devices = {}  # Tracks all devices ever seen (for discovery mode)
     device_status = {}  # Tracks connection status: "device_type/device_number" -> True/False/None
     metrics_previous = []
+    metrics_current = []
 
     # Main execution loop - handles both startup and runtime uniformly
     while True:
@@ -230,22 +248,29 @@ def main():
 
                 for device_number in device_numbers:
                     # Process this device and collect metrics
-                    device_metrics = exporter_core.process_device(
-                        device_type,
-                        device_number,
-                        configurations,
-                        alpaca_base_url,
-                        use_discovery,
-                        devices,
-                        device_status,
-                        skip_device_attribute,
-                        getValue,
-                        getValueCached,
-                    )
+                    try:
+                        device_metrics = exporter_core.process_device(
+                            device_type,
+                            device_number,
+                            configurations,
+                            alpaca_base_url,
+                            use_discovery,
+                            devices,
+                            device_status,
+                            skip_device_attribute,
+                            getValue,
+                            getValueCached,
+                        )
+                    except Exception as e:
+                        # isolate the failure: keep this device's previous metrics so cleanup does not wipe them
+                        print(f"EXCEPTION: {device_type}/{device_number}: {e}")
+                        traceback.print_exc()
+                        device_metrics = [m for m in metrics_previous if m[1].get("device_type") == device_type and m[1].get("device_number") == device_number]
                     metrics_current.extend(device_metrics)
 
         except Exception as e:
             print(f"EXCEPTION: {e}")
+            traceback.print_exc()
 
         # Clean up stale metrics
         try:
@@ -253,6 +278,7 @@ def main():
             metrics_previous = metrics_current
         except Exception as e:
             print(f"EXCEPTION: {e}")
+            traceback.print_exc()
 
         time.sleep(int(refresh_rate))
 
