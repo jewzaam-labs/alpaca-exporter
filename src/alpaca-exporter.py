@@ -266,7 +266,12 @@ def main():
                         print(f"EXCEPTION: {device_type}/{device_number}: {e}")
                         traceback.print_exc()
                         metrics_utility.inc("alpaca_error_total", {"device_type": device_type, "device_number": device_number, "attribute": "process_device"})
-                        device_metrics = [m for m in metrics_previous if m[1].get("device_type") == device_type and m[1].get("device_number") == device_number]
+                        labels = {"device_type": device_type, "device_number": device_number}
+                        # carry over only non-connected series; report the device as disconnected so DeviceConnectionFailure fires
+                        device_metrics = [m for m in metrics_previous if m[1].get("device_type") == device_type and m[1].get("device_number") == device_number and m[0] != "alpaca_device_connected"]
+                        metrics_utility.set("alpaca_device_connected", 0, labels)
+                        device_metrics.append(["alpaca_device_connected", labels])
+                        device_status[f"{device_type}/{device_number}"] = False
                     metrics_current.extend(device_metrics)
 
         except Exception as e:
